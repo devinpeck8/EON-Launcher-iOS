@@ -1,39 +1,28 @@
 # Eon Launcher for iOS
 
-The iOS companion app for Eon Launcher, built with Expo and React Native.
+The iOS companion app for Eon Launcher, built with Expo and React Native. The app uses the **same original Eon icon artwork** as the Windows launcher; it does not depend on Windows to run.
 
 ## Current status
 
-This repository contains the first UI scaffold:
-- Eon-branded welcome / sign-in screen
-- Dashboard preview
-- Chapter 2 Season 2 v12.60 build information card
-- Clear placeholder state where an iOS game build is not yet available
+- Eon-branded welcome and dashboard preview
+- Original Eon purple-gradient icon and matching in-app mark
+- Chapter 2 Season 2 v12.60 information card
 
-Not implemented yet:
-- Discord OAuth / Supabase authentication
-- Account persistence
-- Remote build catalogue and downloads
-- Native game launching
+Not implemented yet: Discord OAuth / Supabase authentication, account persistence, remote build catalogue and downloads, and native game launching.
 
-**Important:** A Windows Fortnite `.exe` cannot run on iOS. The launcher can display build information, but playing v12.60 on iPhone requires a compatible iOS game client and a supported distribution method.
-
-## Requirements
-
-- Node.js 22.13 or newer
-- npm
+**Important:** A Windows Fortnite `.exe` cannot run on iOS. Playing v12.60 on iPhone requires a compatible iOS game client and supported distribution method.
 
 ## Run the app
 
+Requirements: Node.js 22+ and npm.
+
 ```sh
 npm install
-npx expo start
+npm start
 ```
 
-Install Expo Go or create a development build on your iPhone, then scan the QR code shown by Expo.
-
-For current Expo SDK setup guidance, see the [Expo documentation](https://docs.expo.dev/versions/latest/).
+The Expo config generates `assets/eon-icon.png` from the checked-in original Eon SVG before Expo starts. Open Expo Go on your iPhone and scan the QR code.
 
 ## Build for iOS
 
-An iOS archive / installable build requires Apple's signing and provisioning setup. Expo Application Services can create cloud builds; configure EAS and Apple credentials before attempting a device or TestFlight build.
+An installable iOS build requires Apple signing and provisioning. Configure Expo Application Services (EAS) and Apple credentials before creating a device or TestFlight build.
