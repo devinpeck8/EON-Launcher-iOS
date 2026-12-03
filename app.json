@@ -13,6 +13,12 @@
     "plugins": [],
     "experiments": {
       "typedRoutes": false
+    },
+    "icon": "./assets/eon-icon.png",
+    "splash": {
+      "image": "./assets/eon-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#090711"
     }
   }
 }
