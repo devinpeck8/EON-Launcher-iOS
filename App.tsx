@@ -106,7 +106,7 @@ export default function App() {
   const avatar = metadata.avatar_url || metadata.picture || metadata.avatar || null;
 
   return <SafeAreaView style={styles.safe}>
-    <StatusBar barStyle="light-content" backgroundColor="#090711" />
+    <StatusBar barStyle="light-content" />
     <ScrollView contentContainerStyle={styles.page}>
       <View style={styles.topBar}><EonMark /><Text style={styles.brand}>EON <Text style={styles.brandLight}>LAUNCHER</Text></Text><View style={styles.versionPill}><Text style={styles.versionText}>iOS • 0.2</Text></View></View>
       {screen === "welcome" ? <View style={styles.welcome}>
