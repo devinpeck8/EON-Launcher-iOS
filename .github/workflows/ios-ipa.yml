@@ -28,7 +28,7 @@ jobs:
         run: npm run build:assets
 
       - name: Generate native iOS project
-        run: npx expo prebuild --platform ios --non-interactive
+        run: CI=1 npx expo prebuild --platform ios
 
       - name: Build unsigned iOS app
         shell: bash
@@ -39,25 +39,25 @@ jobs:
             echo "Expo did not generate an Xcode workspace."
             exit 1
           fi
-          SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" 2>/dev/null | awk '/Schemes:/ {found=1; next} found && NF {gsub(/^[[:space:]]+|[[:space:]]+$/, ""); print; exit}')
-          if [ -z "$SCHEME" ]; then
-            echo "Could not determine the iOS Xcode scheme."
-            exit 1
-          fi
-          echo "Building scheme: $SCHEME"
+
+          echo "Building application scheme: EonLauncher"
           xcodebuild \
             -workspace "$WORKSPACE" \
-            -scheme "$SCHEME" \
+            -scheme EonLauncher \
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build/ios \
             CODE_SIGNING_ALLOWED=NO \
             build
-          APP_PATH=$(find build/ios/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' -print -quit)
+
+          APP_PATH=$(find build/ios/Build/Products -type d -name 'EonLauncher.app' -print -quit)
           if [ -z "$APP_PATH" ]; then
-            echo "Xcode build succeeded but no .app bundle was produced."
+            echo "Xcode build completed but EonLauncher.app was not found."
+            echo "Available application bundles:"
+            find build/ios/Build/Products -maxdepth 4 -name '*.app' -print || true
             exit 1
           fi
+
           mkdir -p build/ipa/Payload
           cp -R "$APP_PATH" build/ipa/Payload/
           cd build/ipa
