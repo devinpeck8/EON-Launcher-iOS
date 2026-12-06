@@ -1,28 +1,36 @@
-# Eon Launcher for iOS
+# EON Launcher for iOS
 
-The iOS companion app for Eon Launcher, built with Expo and React Native. The app uses the **same original Eon icon artwork** as the Windows launcher; it does not depend on Windows to run.
+EON's iOS companion app, built with Expo and React Native.
 
-## Current status
+## Implemented
+- EON-branded Discord sign-in using Supabase OAuth and the iOS deep-link callback `eonlauncher://auth/callback`
+- PKCE authorization-code exchange
+- Encrypted on-device session persistence with Expo SecureStore
+- Restores an existing session when the app is reopened
+- Shows the signed-in Discord profile name and avatar
+- EON dashboard identifies Fortnite v12.41 / CL 12905909
 
-- Eon-branded welcome and dashboard preview
-- Original Eon purple-gradient icon and matching in-app mark
-- Chapter 2 Season 2 v12.60 information card
+## Supabase setup
+In **Supabase → Authentication → URL Configuration → Redirect URLs**, add this exact URI:
 
-Not implemented yet: Discord OAuth / Supabase authentication, account persistence, remote build catalogue and downloads, and native game launching.
+`eonlauncher://auth/callback`
 
-**Important:** A Windows Fortnite `.exe` cannot run on iOS. Playing v12.60 on iPhone requires a compatible iOS game client and supported distribution method.
+The Discord OAuth redirect URI configured in the Discord Developer Portal must remain the Supabase provider callback:
 
-## Run the app
+`https://psliqrenbdbwhdymaddr.supabase.co/auth/v1/callback`
 
-Requirements: Node.js 22+ and npm.
+In the Supabase Discord provider settings, ensure Discord OAuth is enabled and its client ID/secret are configured. The app's public Supabase publishable key is not a Discord client secret.
 
+## Important platform limitation
+The Windows Fortnite v12.41 executable cannot run on iOS. This app currently provides EON account sign-in and a companion dashboard; it does not claim to install or launch a Windows game build on iPhone.
+
+## Run
 ```sh
 npm install
+npx expo install expo-secure-store expo-web-browser
+npm run typecheck
 npm start
 ```
 
-The Expo config generates `assets/eon-icon.png` from the checked-in original Eon SVG before Expo starts. Open Expo Go on your iPhone and scan the QR code.
-
-## Build for iOS
-
-An installable iOS build requires Apple signing and provisioning. Configure Expo Application Services (EAS) and Apple credentials before creating a device or TestFlight build.
+## iOS distribution
+An installable iPhone IPA requires a valid iOS signing/provisioning method. EAS internal distribution or TestFlight requires the corresponding Apple signing credentials.
