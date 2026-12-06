@@ -1,6 +1,6 @@
 {
   "name": "eon-launcher-ios",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "main": "node_modules/expo/AppEntry.js",
   "scripts": {
@@ -13,7 +13,10 @@
     "prestart": "npm run build:assets"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.89.0",
     "expo": "~58.0.0",
+    "expo-secure-store": "*",
+    "expo-web-browser": "*",
     "react": "19.3.0",
     "react-native": "0.88.1",
     "react-native-svg": "~15.15.0"
