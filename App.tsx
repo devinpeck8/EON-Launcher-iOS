@@ -1,18 +1,171 @@
-import React, { useState } from "react";
-import { SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import React, { useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, Image, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import * as WebBrowser from "expo-web-browser";
+import * as SecureStore from "expo-secure-store";
+import { createClient, Session, User } from "@supabase/supabase-js";
 import Svg, { Defs, LinearGradient, Stop, Rect, Path } from "react-native-svg";
+
+WebBrowser.maybeCompleteAuthSession();
+
+const SUPABASE_URL = "https://psliqrenbdbwhdymaddr.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_mkm2AnvBv7gs0qj75SaLrA_ookWnBZV";
+const REDIRECT_URL = "eonlauncher://auth/callback";
+
+const secureStorage = {
+  getItem: (key: string) => SecureStore.getItemAsync(key),
+  setItem: (key: string, value: string) => SecureStore.setItemAsync(key, value),
+  removeItem: (key: string) => SecureStore.deleteItemAsync(key)
+};
+
+const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  auth: {
+    storage: secureStorage,
+    autoRefreshToken: true,
+    persistSession: true,
+    detectSessionInUrl: false,
+    flowType: "pkce"
+  }
+});
 
 type Screen = "welcome" | "dashboard";
 function EonMark({ size = 34 }: { size?: number }) {
   return <Svg width={size} height={size} viewBox="0 0 512 512"><Defs><LinearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#281544" /><Stop offset="1" stopColor="#090711" /></LinearGradient><LinearGradient id="glow"><Stop offset="0" stopColor="#e1caff" /><Stop offset="1" stopColor="#9b5cff" /></LinearGradient></Defs><Rect width="512" height="512" rx="112" fill="url(#bg)" /><Rect x="18" y="18" width="476" height="476" rx="98" fill="none" stroke="#c39aff" strokeOpacity=".28" strokeWidth="3" /><Path d="M342 136H190c-43 0-70 27-70 70v100c0 43 27 70 70 70h152v-62H197c-10 0-15-5-15-15v-18h160v-60H182v-18c0-10 5-15 15-15h145z" fill="url(#glow)" /></Svg>;
 }
+
 export default function App() {
   const [screen, setScreen] = useState<Screen>("welcome");
+  const [session, setSession] = useState<Session | null>(null);
+  const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
-  const openDashboard = () => { setNotice("Preview mode — connect Discord sign-in before using an account."); setScreen("dashboard"); };
-  return <SafeAreaView style={styles.safe}><StatusBar barStyle="light-content" backgroundColor="#090711" /><ScrollView contentContainerStyle={styles.page}>
-    <View style={styles.topBar}><EonMark /><Text style={styles.brand}>EON <Text style={styles.brandLight}>LAUNCHER</Text></Text><View style={styles.versionPill}><Text style={styles.versionText}>iOS • 0.1</Text></View></View>
-    {screen === "welcome" ? <View style={styles.welcome}><Text style={styles.eyebrow}>THE NEXT DROP STARTS HERE</Text><Text style={styles.hero}>Your games.{"\n"}Your <Text style={styles.accent}>Eon.</Text></Text><Text style={styles.subtitle}>One home for your Eon account, community, and supported game builds.</Text><View style={styles.panel}><Text style={styles.panelTitle}>WELCOME TO EON</Text><Text style={styles.panelCopy}>Sign in with your community account to access your launcher dashboard.</Text><TouchableOpacity style={styles.primaryButton} onPress={() => setNotice("Discord sign-in is not connected yet. We'll add secure OAuth next.")}><Text style={styles.primaryButtonText}>CONTINUE WITH DISCORD</Text></TouchableOpacity><TouchableOpacity style={styles.secondaryButton} onPress={openDashboard}><Text style={styles.secondaryButtonText}>PREVIEW DASHBOARD</Text></TouchableOpacity></View>{notice ? <Text style={styles.notice}>{notice}</Text> : null}<Text style={styles.footer}>EON LAUNCHER • BUILT FOR THE COMMUNITY</Text></View> : <View style={styles.dashboard}><Text style={styles.eyebrow}>YOUR SPACE</Text><Text style={styles.heading}>Welcome to Eon.</Text><Text style={styles.subtitle}>Your launcher dashboard is ready for its first build.</Text><View style={styles.statusCard}><View style={styles.statusDot} /><View style={{flex:1}}><Text style={styles.statusTitle}>LAUNCHER STATUS</Text><Text style={styles.statusValue}>iOS interface preview</Text></View><Text style={styles.statusTag}>PREVIEW</Text></View><View style={styles.gameCard}><View style={styles.gameArtwork}><Text style={styles.gameSeason}>CHAPTER 2</Text><Text style={styles.gameTitle}>SEASON 2</Text><Text style={styles.gameCaption}>EON LEGACY BUILDS</Text></View><View style={styles.gameInfo}><Text style={styles.gameName}>Fortnite • v12.60</Text><Text style={styles.gameDescription}>Build information and availability will appear here.</Text><View style={styles.unavailable}><Text style={styles.unavailableText}>iOS GAME BUILD NOT AVAILABLE</Text></View><TouchableOpacity style={styles.disabledButton} onPress={() => setNotice("The Windows v12.60 .exe cannot run on iPhone. An iOS-compatible game build is required.")}><Text style={styles.disabledButtonText}>DOWNLOAD • NOT READY</Text></TouchableOpacity></View></View><View style={styles.quickRow}><View style={styles.quickCard}><Text style={styles.quickLabel}>ACCOUNT</Text><Text style={styles.quickValue}>Discord</Text><Text style={styles.quickHint}>Sign-in setup pending</Text></View><View style={styles.quickCard}><Text style={styles.quickLabel}>COMMUNITY</Text><Text style={styles.quickValue}>Eon Discord</Text><Text style={styles.quickHint}>Invite link to be added</Text></View></View>{notice ? <Text style={styles.notice}>{notice}</Text> : null}<TouchableOpacity style={styles.secondaryButton} onPress={() => {setScreen("welcome");setNotice("");}}><Text style={styles.secondaryButtonText}>SIGN OUT / BACK</Text></TouchableOpacity><Text style={styles.footer}>EON LAUNCHER • BUILT FOR THE COMMUNITY</Text></View>}
-  </ScrollView></SafeAreaView>;
+
+  useEffect(() => {
+    let alive = true;
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (!alive) return;
+      if (error) setNotice(error.message);
+      setSession(data.session);
+      if (data.session) setScreen("dashboard");
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      setScreen(nextSession ? "dashboard" : "welcome");
+    });
+    return () => {
+      alive = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  const signIn = async () => {
+    if (busy) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: "discord",
+        options: { redirectTo: REDIRECT_URL, skipBrowserRedirect: true }
+      });
+      if (error) throw error;
+      if (!data.url) throw new Error("Supabase did not return a Discord authorization URL.");
+
+      const result = await WebBrowser.openAuthSessionAsync(data.url, REDIRECT_URL);
+      if (result.type !== "success" || !("url" in result)) {
+        if (result.type === "cancel" || result.type === "dismiss") setNotice("Sign-in was cancelled. Tap Continue with Discord to try again.");
+        else setNotice("Discord sign-in did not return to EON. Check the Supabase redirect URL configuration.");
+        return;
+      }
+
+      const callbackUrl = new URL(result.url);
+      const callbackError = callbackUrl.searchParams.get("error_description") || callbackUrl.searchParams.get("error");
+      if (callbackError) throw new Error(callbackError);
+      const code = callbackUrl.searchParams.get("code");
+      if (!code) throw new Error("EON received the Discord return link, but it did not include an authorization code. Verify the redirect URL in Supabase.");
+      const { data: exchanged, error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+      if (exchangeError) throw exchangeError;
+      if (!exchanged.session) throw new Error("Discord authorized the request, but EON did not receive a session.");
+      setSession(exchanged.session);
+      setScreen("dashboard");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Discord sign-in failed. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const signOut = async () => {
+    setBusy(true);
+    const { error } = await supabase.auth.signOut();
+    setBusy(false);
+    if (error) setNotice(error.message);
+    else { setSession(null); setScreen("welcome"); setNotice(""); }
+  };
+
+  const user: User | null = session?.user ?? null;
+  const metadata = user?.user_metadata ?? {};
+  const username = metadata.full_name || metadata.name || metadata.user_name || user?.email?.split("@")[0] || "EON Member";
+  const avatar = metadata.avatar_url || metadata.picture || metadata.avatar || null;
+
+  return <SafeAreaView style={styles.safe}>
+    <StatusBar barStyle="light-content" backgroundColor="#090711" />
+    <ScrollView contentContainerStyle={styles.page}>
+      <View style={styles.topBar}><EonMark /><Text style={styles.brand}>EON <Text style={styles.brandLight}>LAUNCHER</Text></Text><View style={styles.versionPill}><Text style={styles.versionText}>iOS • 0.2</Text></View></View>
+      {screen === "welcome" ? <View style={styles.welcome}>
+        <Text style={styles.eyebrow}>THE NEXT DROP STARTS HERE</Text>
+        <Text style={styles.hero}>Your games.{"\n"}Your <Text style={styles.accent}>Eon.</Text></Text>
+        <Text style={styles.subtitle}>One home for your EON account, community, and supported game builds.</Text>
+        <View style={styles.panel}>
+          <Text style={styles.panelTitle}>WELCOME TO EON</Text>
+          <Text style={styles.panelCopy}>Sign in securely with Discord to access your EON account and launcher dashboard.</Text>
+          <TouchableOpacity style={[styles.primaryButton, busy && styles.buttonBusy]} disabled={busy} onPress={signIn}>
+            {busy ? <ActivityIndicator color="#160D22" /> : <Text style={styles.primaryButtonText}>CONTINUE WITH DISCORD</Text>}
+          </TouchableOpacity>
+        </View>
+        {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+        <Text style={styles.footer}>EON LAUNCHER • BUILT FOR THE COMMUNITY</Text>
+      </View> : <View style={styles.dashboard}>
+        <Text style={styles.eyebrow}>YOUR SPACE</Text>
+        <Text style={styles.heading}>Your EON dashboard.</Text>
+        <Text style={styles.subtitle}>Your account is connected. Your EON profile will stay available when you return.</Text>
+        <View style={styles.statusCard}><View style={styles.statusDot} /><View style={{flex:1}}><Text style={styles.statusTitle}>ACCOUNT STATUS</Text><Text style={styles.statusValue}>Discord connected</Text></View><Text style={styles.statusTag}>ONLINE</Text></View>
+        <View style={styles.gameCard}>
+          <View style={styles.gameArtwork}><Text style={styles.gameSeason}>CHAPTER 2</Text><Text style={styles.gameTitle}>SEASON 2</Text><Text style={styles.gameCaption}>EON LEGACY BUILDS</Text></View>
+          <View style={styles.gameInfo}><Text style={styles.gameName}>Fortnite • v12.41</Text><Text style={styles.gameDescription}>Build 12905909 · Windows game builds cannot run natively on iPhone. This iOS app is the EON account and companion interface.</Text><View style={styles.unavailable}><Text style={styles.unavailableText}>IOS GAME CLIENT NOT INCLUDED</Text></View></View>
+        </View>
+        <View style={styles.profileCard}>
+          {avatar ? <Image source={{uri: avatar}} style={styles.avatar} /> : <View style={styles.avatarFallback}><Text style={styles.avatarLetter}>{String(username).slice(0,1).toUpperCase()}</Text></View>}
+          <View style={{flex:1}}><Text style={styles.profileLabel}>SIGNED IN AS</Text><Text style={styles.profileName} numberOfLines={1}>{username}</Text></View>
+          <TouchableOpacity onPress={signOut} disabled={busy}><Text style={styles.signOut}>SIGN OUT</Text></TouchableOpacity>
+        </View>
+        {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+        <Text style={styles.footer}>EON LAUNCHER • BUILT FOR THE COMMUNITY</Text>
+      </View>}
+    </ScrollView>
+  </SafeAreaView>;
 }
-const styles = StyleSheet.create({safe:{flex:1,backgroundColor:"#090711"},page:{flexGrow:1,paddingHorizontal:22,paddingTop:18,paddingBottom:36},topBar:{flexDirection:"row",alignItems:"center",marginBottom:42},brand:{color:"#F4F7FC",fontSize:15,fontWeight:"900",letterSpacing:1.7,marginLeft:10},brandLight:{color:"#A99ABF",fontWeight:"500"},versionPill:{marginLeft:"auto",borderWidth:1,borderColor:"#40304F",borderRadius:20,paddingHorizontal:10,paddingVertical:6},versionText:{color:"#B7A5D0",fontSize:10,fontWeight:"700"},welcome:{flex:1,justifyContent:"center",paddingTop:20},eyebrow:{color:"#B58AFF",fontSize:10,fontWeight:"900",letterSpacing:2.5,marginBottom:14},hero:{color:"#F5F7FB",fontSize:48,lineHeight:54,fontWeight:"900",letterSpacing:-1.5},accent:{color:"#B58AFF"},subtitle:{color:"#A49AAF",fontSize:14,lineHeight:22,marginTop:14,marginBottom:28,maxWidth:330},panel:{backgroundColor:"#171222",borderColor:"#3A2B4C",borderWidth:1,borderRadius:22,padding:20},panelTitle:{color:"#F4F7FC",fontSize:13,fontWeight:"900",letterSpacing:1.4},panelCopy:{color:"#A49AAF",fontSize:13,lineHeight:20,marginTop:9,marginBottom:20},primaryButton:{backgroundColor:"#B58AFF",borderRadius:13,paddingVertical:16,alignItems:"center"},primaryButtonText:{color:"#160D22",fontSize:12,fontWeight:"900",letterSpacing:1},secondaryButton:{borderColor:"#40304F",borderWidth:1,borderRadius:13,paddingVertical:15,alignItems:"center",marginTop:11},secondaryButtonText:{color:"#E1D8EC",fontSize:11,fontWeight:"800",letterSpacing:1},notice:{color:"#F4C979",backgroundColor:"#2B2519",borderRadius:10,padding:12,fontSize:12,lineHeight:18,marginTop:16},footer:{color:"#71627F",fontSize:9,fontWeight:"800",letterSpacing:1.5,textAlign:"center",marginTop:34},dashboard:{flex:1},heading:{color:"#F5F7FB",fontSize:32,fontWeight:"900",letterSpacing:-.8},statusCard:{flexDirection:"row",alignItems:"center",backgroundColor:"#171222",borderColor:"#3A2B4C",borderWidth:1,borderRadius:16,padding:15,marginBottom:18},statusDot:{width:9,height:9,borderRadius:5,backgroundColor:"#F4C979",marginRight:12},statusTitle:{color:"#9889A6",fontSize:9,fontWeight:"900",letterSpacing:1.4},statusValue:{color:"#E7EDF7",fontSize:13,fontWeight:"700",marginTop:4},statusTag:{color:"#F4C979",fontSize:9,fontWeight:"900",letterSpacing:1},gameCard:{backgroundColor:"#171222",borderColor:"#40304F",borderWidth:1,borderRadius:20,overflow:"hidden",marginBottom:16},gameArtwork:{minHeight:150,backgroundColor:"#281544",padding:20,justifyContent:"flex-end"},gameSeason:{color:"#D8C2F5",fontSize:11,fontWeight:"900",letterSpacing:3},gameTitle:{color:"#FFFFFF",fontSize:34,fontWeight:"900",letterSpacing:-1},gameCaption:{color:"#C4B2D8",fontSize:9,fontWeight:"800",letterSpacing:2,marginTop:3},gameInfo:{padding:17},gameName:{color:"#F4F7FC",fontSize:17,fontWeight:"900"},gameDescription:{color:"#A49AAF",fontSize:12,lineHeight:18,marginTop:6,marginBottom:13},unavailable:{alignSelf:"flex-start",backgroundColor:"#34291E",borderRadius:6,paddingHorizontal:9,paddingVertical:6,marginBottom:12},unavailableText:{color:"#F4C979",fontSize:9,fontWeight:"900",letterSpacing:.8},disabledButton:{backgroundColor:"#30263D",borderRadius:11,paddingVertical:14,alignItems:"center"},disabledButtonText:{color:"#A69AB4",fontSize:10,fontWeight:"900",letterSpacing:1},quickRow:{flexDirection:"row",gap:12,marginBottom:6},quickCard:{flex:1,backgroundColor:"#171222",borderColor:"#3A2B4C",borderWidth:1,borderRadius:15,padding:14},quickLabel:{color:"#9889A6",fontSize:9,fontWeight:"900",letterSpacing:1.2},quickValue:{color:"#F4F7FC",fontSize:13,fontWeight:"800",marginTop:9},quickHint:{color:"#9889A6",fontSize:10,marginTop:5}});
+
+const styles = StyleSheet.create({
+  safe:{flex:1,backgroundColor:"#090711"},page:{flexGrow:1,paddingHorizontal:22,paddingTop:18,paddingBottom:36},
+  topBar:{flexDirection:"row",alignItems:"center",marginBottom:42},brand:{color:"#F4F7FC",fontSize:15,fontWeight:"900",letterSpacing:1.7,marginLeft:10},brandLight:{color:"#A99ABF",fontWeight:"500"},
+  versionPill:{marginLeft:"auto",borderWidth:1,borderColor:"#40304F",borderRadius:20,paddingHorizontal:10,paddingVertical:6},versionText:{color:"#B7A5D0",fontSize:10,fontWeight:"700"},
+  welcome:{flex:1,justifyContent:"center",paddingTop:20},eyebrow:{color:"#B58AFF",fontSize:10,fontWeight:"900",letterSpacing:2.5,marginBottom:14},
+  hero:{color:"#F5F7FB",fontSize:48,lineHeight:54,fontWeight:"900",letterSpacing:-1.5},accent:{color:"#B58AFF"},
+  subtitle:{color:"#A49AAF",fontSize:14,lineHeight:22,marginTop:14,marginBottom:28,maxWidth:340},
+  panel:{backgroundColor:"#171222",borderColor:"#3A2B4C",borderWidth:1,borderRadius:22,padding:20},panelTitle:{color:"#F4F7FC",fontSize:13,fontWeight:"900",letterSpacing:1.4},
+  panelCopy:{color:"#A49AAF",fontSize:13,lineHeight:20,marginTop:9,marginBottom:20},
+  primaryButton:{backgroundColor:"#B58AFF",borderRadius:13,paddingVertical:16,alignItems:"center",minHeight:52,justifyContent:"center"},buttonBusy:{opacity:.7},primaryButtonText:{color:"#160D22",fontSize:12,fontWeight:"900",letterSpacing:1},
+  notice:{color:"#F4C979",backgroundColor:"#2B2519",borderRadius:10,padding:12,fontSize:12,lineHeight:18,marginTop:16},
+  footer:{color:"#71627F",fontSize:9,fontWeight:"800",letterSpacing:1.5,textAlign:"center",marginTop:34},
+  dashboard:{flex:1},heading:{color:"#F5F7FB",fontSize:32,fontWeight:"900",letterSpacing:-.8},
+  statusCard:{flexDirection:"row",alignItems:"center",backgroundColor:"#171222",borderColor:"#3A2B4C",borderWidth:1,borderRadius:16,padding:15,marginBottom:18},
+  statusDot:{width:9,height:9,borderRadius:5,backgroundColor:"#8DE0B0",marginRight:12},statusTitle:{color:"#9889A6",fontSize:9,fontWeight:"900",letterSpacing:1.4},
+  statusValue:{color:"#E7EDF7",fontSize:13,fontWeight:"700",marginTop:4},statusTag:{color:"#8DE0B0",fontSize:9,fontWeight:"900",letterSpacing:1},
+  gameCard:{backgroundColor:"#171222",borderColor:"#40304F",borderWidth:1,borderRadius:20,overflow:"hidden",marginBottom:16},
+  gameArtwork:{minHeight:150,backgroundColor:"#281544",padding:20,justifyContent:"flex-end"},gameSeason:{color:"#D8C2F5",fontSize:11,fontWeight:"900",letterSpacing:3},
+  gameTitle:{color:"#FFFFFF",fontSize:34,fontWeight:"900",letterSpacing:-1},gameCaption:{color:"#C4B2D8",fontSize:9,fontWeight:"800",letterSpacing:2,marginTop:3},
+  gameInfo:{padding:17},gameName:{color:"#F4F7FC",fontSize:17,fontWeight:"900"},gameDescription:{color:"#A49AAF",fontSize:12,lineHeight:18,marginTop:6,marginBottom:13},
+  unavailable:{alignSelf:"flex-start",backgroundColor:"#34291E",borderRadius:6,paddingHorizontal:9,paddingVertical:6},unavailableText:{color:"#F4C979",fontSize:9,fontWeight:"900",letterSpacing:.8},
+  profileCard:{flexDirection:"row",alignItems:"center",gap:12,backgroundColor:"#171222",borderColor:"#3A2B4C",borderWidth:1,borderRadius:16,padding:13,marginTop:4},
+  avatar:{width:42,height:42,borderRadius:21,backgroundColor:"#30263D"},avatarFallback:{width:42,height:42,borderRadius:21,backgroundColor:"#493268",alignItems:"center",justifyContent:"center"},
+  avatarLetter:{color:"#FFFFFF",fontSize:17,fontWeight:"900"},profileLabel:{color:"#9889A6",fontSize:9,fontWeight:"900",letterSpacing:1.2},
+  profileName:{color:"#F4F7FC",fontSize:13,fontWeight:"800",marginTop:4},signOut:{color:"#C5A6F2",fontSize:10,fontWeight:"900",letterSpacing:.8}
+});
