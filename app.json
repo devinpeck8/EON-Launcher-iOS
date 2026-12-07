@@ -8,7 +8,12 @@
     "scheme": "eonlauncher",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.eonlauncher.ios"
+      "bundleIdentifier": "com.eonlauncher.ios",
+      "infoPlist": {
+        "LSApplicationQueriesSchemes": [
+          "com.epicgames.fortnite"
+        ]
+      }
     },
     "plugins": [],
     "experiments": {
