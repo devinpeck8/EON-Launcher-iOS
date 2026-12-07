@@ -44,10 +44,15 @@ export default function App() {
   const [importedIpa, setImportedIpa] = useState<{name:string; size:number; uri:string} | null>(null);
   const [launchUrl, setLaunchUrl] = useState("");
   const [launchUrlDraft, setLaunchUrlDraft] = useState("");
+  const [siriusUrl, setSiriusUrl] = useState("http://ma69ded6.free.tryportwarp.cc:16203");
+  const [siriusUrlDraft, setSiriusUrlDraft] = useState("http://ma69ded6.free.tryportwarp.cc:16203");
+  const [siriusStatus, setSiriusStatus] = useState("NOT CONNECTED");
+  const [checkingSirius, setCheckingSirius] = useState(false);
   const [sharingIpa, setSharingIpa] = useState(false);
 
   useEffect(() => {
     SecureStore.getItemAsync("eon_launch_url").then(saved => { if (saved) { setLaunchUrl(saved); setLaunchUrlDraft(saved); } });
+    SecureStore.getItemAsync("eon_sirius_url").then(saved => { if (saved) { setSiriusUrl(saved); setSiriusUrlDraft(saved); } });
     SecureStore.getItemAsync("eon_fortnite_ipa").then(async raw => {
       if (!raw) return;
       try {
@@ -152,6 +157,38 @@ export default function App() {
     finally { setSharingIpa(false); }
   };
 
+  const saveSiriusUrl = async () => {
+    try {
+      const value = siriusUrlDraft.trim().replace(/\/$/, "");
+      const parsed = new URL(value);
+      if (!["http:", "https:"].includes(parsed.protocol) || !parsed.hostname) throw new Error("Enter your Sirius server address, including http:// or https://.");
+      await SecureStore.setItemAsync("eon_sirius_url", value);
+      setSiriusUrl(value);
+      setSiriusStatus("SAVED — NOT TESTED");
+      setNotice("Sirius server address saved in EON.");
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Invalid Sirius server address."); }
+  };
+
+  const testSiriusConnection = async () => {
+    setCheckingSirius(true);
+    setSiriusStatus("CONNECTING…");
+    try {
+      const value = siriusUrlDraft.trim().replace(/\/$/, "");
+      const parsed = new URL(value);
+      if (!["http:", "https:"].includes(parsed.protocol) || !parsed.hostname) throw new Error("Enter a valid Sirius server address first.");
+      const response = await fetch(value + "/fortnite/api/version");
+      if (!response.ok) throw new Error("Sirius responded with HTTP " + response.status);
+      const data = await response.json();
+      await SecureStore.setItemAsync("eon_sirius_url", value);
+      setSiriusUrl(value);
+      setSiriusStatus("CONNECTED — " + (data.version || "SERVER ONLINE"));
+      setNotice("Connected to Sirius. Server version: " + (data.version || "unknown") + ".");
+    } catch (error) {
+      setSiriusStatus("CONNECTION FAILED");
+      setNotice(error instanceof Error ? error.message : "Could not reach Sirius. Check the PortWARP tunnel and server.");
+    } finally { setCheckingSirius(false); }
+  };
+
   const saveLaunchUrl = async () => {
     const value = launchUrlDraft.trim();
     try {
@@ -227,17 +264,26 @@ export default function App() {
               </TouchableOpacity>
             </View> : null}
             <View style={styles.containerPanel}>
-              <Text style={styles.importStatusTitle}>CONTAINER LAUNCH URL</Text>
-              <Text style={styles.smallNote}>After importing the IPA in Omen/LiveContainer, open its app menu, choose Add to Home Screen, then Copy Launch URL. Paste that URL here once.</Text>
-              <TextInput value={launchUrlDraft} onChangeText={setLaunchUrlDraft} autoCapitalize="none" autoCorrect={false} placeholder="livecontainer://livecontainer-launch?..." placeholderTextColor="#766A83" style={styles.launchInput} />
-              <TouchableOpacity style={styles.secondaryButton} onPress={saveLaunchUrl}>
-                <Text style={styles.secondaryButtonText}>SAVE LAUNCH URL</Text>
+              <Text style={styles.importStatusTitle}>SIRIUS SERVER • PORTWARP TCP</Text>
+              <Text style={styles.smallNote}>EON connects to your Sirius backend through your PortWARP tunnel. This is the backend address, not an app-launch link.</Text>
+              <TextInput value={siriusUrlDraft} onChangeText={setSiriusUrlDraft} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="http://your-portwarp-host:port" placeholderTextColor="#766A83" style={styles.launchInput} />
+              <Text style={styles.importStatusText}>Saved: {siriusUrl}</Text>
+              <Text style={styles.importStatusText}>Status: {siriusStatus}</Text>
+              <TouchableOpacity style={styles.secondaryButton} onPress={saveSiriusUrl}><Text style={styles.secondaryButtonText}>SAVE SERVER ADDRESS</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.secondaryButton} onPress={testSiriusConnection} disabled={checkingSirius}>
+                {checkingSirius ? <ActivityIndicator color="#D8BFFF" /> : <Text style={styles.secondaryButtonText}>TEST SIRIUS CONNECTION</Text>}
               </TouchableOpacity>
+            </View>
+            <View style={styles.containerPanel}>
+              <Text style={styles.importStatusTitle}>FORTNITE APP LAUNCH</Text>
+              <Text style={styles.smallNote}>PortWARP connects to Sirius. iOS still needs a supported installed-app/container handoff to open Fortnite; the server address cannot replace that launch mechanism.</Text>
+              <TextInput value={launchUrlDraft} onChangeText={setLaunchUrlDraft} autoCapitalize="none" autoCorrect={false} placeholder="Omen / LiveContainer Launch URL" placeholderTextColor="#766A83" style={styles.launchInput} />
+              <TouchableOpacity style={styles.secondaryButton} onPress={saveLaunchUrl}><Text style={styles.secondaryButtonText}>SAVE APP LAUNCH URL</Text></TouchableOpacity>
             </View>
             <TouchableOpacity style={styles.primaryButton} onPress={openFortnite}>
               <Text style={styles.primaryButtonText}>PLAY FORTNITE</Text>
             </TouchableOpacity>
-            <Text style={styles.smallNote}>PLAY hands the saved game Launch URL to Omen/LiveContainer. The container must already have imported the IPA and be able to run it. EON Discord sign-in is separate from Fortnite authentication; Discord-based game accounts require a compatible game client and Sirius integration.</Text>
+            <Text style={styles.smallNote}>The Sirius setting configures EON’s backend connection. PLAY still requires a supported iOS app-launch handoff. Discord sign-in is separate from Fortnite authentication; Discord-based game accounts require a compatible game client and Sirius integration.</Text>
           </View>
         </View>
         <View style={styles.profileCard}>
