@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Image, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, Image, Linking, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import * as DocumentPicker from "expo-document-picker";
+import * as FileSystem from "expo-file-system/legacy";
 import * as WebBrowser from "expo-web-browser";
 import * as SecureStore from "expo-secure-store";
 import { createClient, Session, User } from "@supabase/supabase-js";
@@ -37,8 +39,18 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [importedIpa, setImportedIpa] = useState<{name:string; size:number; uri:string} | null>(null);
 
   useEffect(() => {
+    SecureStore.getItemAsync("eon_fortnite_ipa").then(async raw => {
+      if (!raw) return;
+      try {
+        const saved = JSON.parse(raw);
+        const info = await FileSystem.getInfoAsync(saved.uri);
+        if (info.exists) setImportedIpa(saved);
+      } catch { /* Ignore an expired or invalid import record. */ }
+    });
     let alive = true;
     supabase.auth.getSession().then(({ data, error }) => {
       if (!alive) return;
@@ -92,6 +104,56 @@ export default function App() {
     }
   };
 
+  const importFortnite = async () => {
+    if (importing) return;
+    setImporting(true);
+    setNotice("");
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: "*/*",
+        copyToCacheDirectory: true,
+        multiple: false
+      });
+      if (result.canceled || !result.assets?.length) return;
+      const asset = result.assets[0];
+      if (!asset.name.toLowerCase().endsWith(".ipa")) {
+        setNotice("Please select the Fortnite .ipa file from the Files app.");
+        return;
+      }
+      if (!asset.name.toLowerCase().includes("12.41")) {
+        setNotice("That file name does not look like the Fortnite v12.41 build. Choose the v12.41 IPA.");
+        return;
+      }
+      if (!FileSystem.documentDirectory) throw new Error("EON could not access its document storage.");
+      const destination = FileSystem.documentDirectory + "Fortnite-v12.41.ipa";
+      const old = await FileSystem.getInfoAsync(destination);
+      if (old.exists) await FileSystem.deleteAsync(destination, { idempotent: true });
+      await FileSystem.copyAsync({ from: asset.uri, to: destination });
+      const saved = { name: asset.name, size: asset.size ?? 0, uri: destination };
+      await SecureStore.setItemAsync("eon_fortnite_ipa", JSON.stringify(saved));
+      setImportedIpa(saved);
+      setNotice("Fortnite v12.41 IPA imported into EON. Install it separately with your signing service.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "The IPA could not be imported.");
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const openFortnite = async () => {
+    try {
+      const url = "com.epicgames.fortnite://";
+      const supported = await Linking.canOpenURL(url);
+      if (!supported) {
+        setNotice("Fortnite is not installed, or iOS cannot find its launch URL. Install the signed Fortnite IPA first.");
+        return;
+      }
+      await Linking.openURL(url);
+    } catch {
+      setNotice("iOS could not open Fortnite. Make sure the game is installed and signed.");
+    }
+  };
+
   const signOut = async () => {
     setBusy(true);
     const { error } = await supabase.auth.signOut();
@@ -129,7 +191,21 @@ export default function App() {
         <View style={styles.statusCard}><View style={styles.statusDot} /><View style={{flex:1}}><Text style={styles.statusTitle}>ACCOUNT STATUS</Text><Text style={styles.statusValue}>Discord connected</Text></View><Text style={styles.statusTag}>ONLINE</Text></View>
         <View style={styles.gameCard}>
           <View style={styles.gameArtwork}><Text style={styles.gameSeason}>CHAPTER 2</Text><Text style={styles.gameTitle}>SEASON 2</Text><Text style={styles.gameCaption}>EON LEGACY BUILDS</Text></View>
-          <View style={styles.gameInfo}><Text style={styles.gameName}>Fortnite • v12.41</Text><Text style={styles.gameDescription}>Build 12905909 · Windows game builds cannot run natively on iPhone. This iOS app is the EON account and companion interface.</Text><View style={styles.unavailable}><Text style={styles.unavailableText}>IOS GAME CLIENT NOT INCLUDED</Text></View></View>
+          <View style={styles.gameInfo}>
+            <Text style={styles.gameName}>Fortnite • v12.41</Text>
+            <Text style={styles.gameDescription}>iOS build 12876395. Import the IPA into EON, then install it separately with your signing service.</Text>
+            <View style={styles.importStatus}>
+              <Text style={styles.importStatusTitle}>{importedIpa ? "IPA IMPORTED" : "NO GAME IPA IMPORTED"}</Text>
+              <Text style={styles.importStatusText}>{importedIpa ? importedIpa.name : "Choose your Fortnite v12.41 IPA from the Files app."}</Text>
+            </View>
+            <TouchableOpacity style={[styles.primaryButton, importing && styles.buttonBusy]} onPress={importFortnite} disabled={importing}>
+              {importing ? <ActivityIndicator color="#160D22" /> : <Text style={styles.primaryButtonText}>IMPORT FORTNITE IPA</Text>}
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.secondaryButton} onPress={openFortnite}>
+              <Text style={styles.secondaryButtonText}>OPEN FORTNITE</Text>
+            </TouchableOpacity>
+            <Text style={styles.smallNote}>Importing stores the IPA in EON. iOS does not allow EON to install another app directly. Use Signulous to sign and install Fortnite, then tap Open Fortnite.</Text>
+          </View>
         </View>
         <View style={styles.profileCard}>
           {avatar ? <Image source={{uri: avatar}} style={styles.avatar} /> : <View style={styles.avatarFallback}><Text style={styles.avatarLetter}>{String(username).slice(0,1).toUpperCase()}</Text></View>}
@@ -163,6 +239,8 @@ const styles = StyleSheet.create({
   gameArtwork:{minHeight:150,backgroundColor:"#281544",padding:20,justifyContent:"flex-end"},gameSeason:{color:"#D8C2F5",fontSize:11,fontWeight:"900",letterSpacing:3},
   gameTitle:{color:"#FFFFFF",fontSize:34,fontWeight:"900",letterSpacing:-1},gameCaption:{color:"#C4B2D8",fontSize:9,fontWeight:"800",letterSpacing:2,marginTop:3},
   gameInfo:{padding:17},gameName:{color:"#F4F7FC",fontSize:17,fontWeight:"900"},gameDescription:{color:"#A49AAF",fontSize:12,lineHeight:18,marginTop:6,marginBottom:13},
+  importStatus:{backgroundColor:"#211A2D",borderWidth:1,borderColor:"#49365D",borderRadius:11,padding:12,marginBottom:12},importStatusTitle:{color:"#C9A8F5",fontSize:9,fontWeight:"900",letterSpacing:1.2},importStatusText:{color:"#D8D0E2",fontSize:11,lineHeight:16,marginTop:5},
+  secondaryButton:{borderWidth:1,borderColor:"#9B75C5",borderRadius:13,paddingVertical:14,alignItems:"center",marginTop:10},secondaryButtonText:{color:"#D8BFFF",fontSize:11,fontWeight:"900",letterSpacing:1},smallNote:{color:"#81768D",fontSize:10,lineHeight:15,marginTop:12},
   unavailable:{alignSelf:"flex-start",backgroundColor:"#34291E",borderRadius:6,paddingHorizontal:9,paddingVertical:6},unavailableText:{color:"#F4C979",fontSize:9,fontWeight:"900",letterSpacing:.8},
   profileCard:{flexDirection:"row",alignItems:"center",gap:12,backgroundColor:"#171222",borderColor:"#3A2B4C",borderWidth:1,borderRadius:16,padding:13,marginTop:4},
   avatar:{width:42,height:42,borderRadius:21,backgroundColor:"#30263D"},avatarFallback:{width:42,height:42,borderRadius:21,backgroundColor:"#493268",alignItems:"center",justifyContent:"center"},
