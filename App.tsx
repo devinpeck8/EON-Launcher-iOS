@@ -125,10 +125,7 @@ export default function App() {
         setNotice("Please select the Fortnite .ipa file from the Files app.");
         return;
       }
-      if (!asset.name.toLowerCase().includes("12.41")) {
-        setNotice("That file name does not look like the Fortnite v12.41 build. Choose the v12.41 IPA.");
-        return;
-      }
+      // The filename is user-controlled; do not treat it as proof of the game version.
       if (!FileSystem.documentDirectory) throw new Error("EON could not access its document storage.");
       const destination = FileSystem.documentDirectory + "Fortnite-v12.41.ipa";
       const old = await FileSystem.getInfoAsync(destination);
