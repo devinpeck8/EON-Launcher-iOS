@@ -21,7 +21,8 @@
     "react-native": "0.88.1",
     "react-native-svg": "~15.15.0",
     "expo-document-picker": "*",
-    "expo-file-system": "*"
+    "expo-file-system": "*",
+    "expo-sharing": "*"
   },
   "devDependencies": {
     "@types/react": "~19.2.0",
