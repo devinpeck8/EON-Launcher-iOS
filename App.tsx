@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Image, Linking, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, Image, Linking, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
+import * as Sharing from "expo-sharing";
 import * as WebBrowser from "expo-web-browser";
 import * as SecureStore from "expo-secure-store";
 import { createClient, Session, User } from "@supabase/supabase-js";
@@ -41,8 +42,12 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [importing, setImporting] = useState(false);
   const [importedIpa, setImportedIpa] = useState<{name:string; size:number; uri:string} | null>(null);
+  const [launchUrl, setLaunchUrl] = useState("");
+  const [launchUrlDraft, setLaunchUrlDraft] = useState("");
+  const [sharingIpa, setSharingIpa] = useState(false);
 
   useEffect(() => {
+    SecureStore.getItemAsync("eon_launch_url").then(saved => { if (saved) { setLaunchUrl(saved); setLaunchUrlDraft(saved); } });
     SecureStore.getItemAsync("eon_fortnite_ipa").then(async raw => {
       if (!raw) return;
       try {
@@ -132,7 +137,7 @@ export default function App() {
       const saved = { name: asset.name, size: asset.size ?? 0, uri: destination };
       await SecureStore.setItemAsync("eon_fortnite_ipa", JSON.stringify(saved));
       setImportedIpa(saved);
-      setNotice("Fortnite v12.41 IPA imported into EON. Install it separately with your signing service.");
+      setNotice("IPA saved in EON. Next, send it to Omen/LiveContainer so it can prepare the game for launching.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "The IPA could not be imported.");
     } finally {
@@ -140,18 +145,34 @@ export default function App() {
     }
   };
 
-  const openFortnite = async () => {
+  const sendIpaToContainer = async () => {
+    if (!importedIpa?.uri) { setNotice("Import the Fortnite IPA first."); return; }
+    setSharingIpa(true);
     try {
-      const url = "com.epicgames.fortnite://";
-      const supported = await Linking.canOpenURL(url);
-      if (!supported) {
-        setNotice("Fortnite is not installed, or iOS cannot find its launch URL. Install the signed Fortnite IPA first.");
-        return;
+      await Sharing.shareAsync(importedIpa.uri, { mimeType: "application/octet-stream", dialogTitle: "Send Fortnite IPA to Omen" });
+      setNotice("Choose Omen in the iOS share sheet. Finish importing Fortnite there, then copy its Launch URL and paste it below.");
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Could not share the IPA. Make sure Omen is installed."); }
+    finally { setSharingIpa(false); }
+  };
+
+  const saveLaunchUrl = async () => {
+    const value = launchUrlDraft.trim();
+    try {
+      const parsed = new URL(value);
+      const allowed = ["livecontainer", "livecontainer1", "livecontainer2", "livecontainer3", "omen"];
+      if (!allowed.includes(parsed.protocol.replace(":", "").toLowerCase()) || parsed.hostname !== "livecontainer-launch") {
+        throw new Error("Paste the full Launch URL copied from Omen/LiveContainer. It should contain livecontainer-launch.");
       }
-      await Linking.openURL(url);
-    } catch {
-      setNotice("iOS could not open Fortnite. Make sure the game is installed and signed.");
-    }
+      await SecureStore.setItemAsync("eon_launch_url", value);
+      setLaunchUrl(value);
+      setNotice("Launch URL saved. EON is ready to hand Fortnite to Omen/LiveContainer.");
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Invalid Launch URL."); }
+  };
+
+  const openFortnite = async () => {
+    if (!launchUrl) { setNotice("First send the IPA to Omen, import it there, and paste the copied Launch URL here."); return; }
+    try { await Linking.openURL(launchUrl); }
+    catch { setNotice("iOS could not open the saved container Launch URL. Check that Omen/LiveContainer is installed and copy the Launch URL again."); }
   };
 
   const signOut = async () => {
@@ -201,10 +222,25 @@ export default function App() {
             <TouchableOpacity style={[styles.primaryButton, importing && styles.buttonBusy]} onPress={importFortnite} disabled={importing}>
               {importing ? <ActivityIndicator color="#160D22" /> : <Text style={styles.primaryButtonText}>IMPORT FORTNITE IPA</Text>}
             </TouchableOpacity>
-            <TouchableOpacity style={styles.secondaryButton} onPress={openFortnite}>
-              <Text style={styles.secondaryButtonText}>OPEN FORTNITE</Text>
+            {importedIpa ? <View style={styles.containerPanel}>
+              <Text style={styles.importStatusTitle}>GAME FILE SAVED IN EON</Text>
+              <Text style={styles.importStatusText}>{importedIpa.uri}</Text>
+              <TouchableOpacity style={styles.secondaryButton} onPress={sendIpaToContainer} disabled={sharingIpa}>
+                {sharingIpa ? <ActivityIndicator color="#D8BFFF" /> : <Text style={styles.secondaryButtonText}>SEND IPA TO OMEN / LIVECONTAINER</Text>}
+              </TouchableOpacity>
+            </View> : null}
+            <View style={styles.containerPanel}>
+              <Text style={styles.importStatusTitle}>CONTAINER LAUNCH URL</Text>
+              <Text style={styles.smallNote}>After importing the IPA in Omen/LiveContainer, open its app menu, choose Add to Home Screen, then Copy Launch URL. Paste that URL here once.</Text>
+              <TextInput value={launchUrlDraft} onChangeText={setLaunchUrlDraft} autoCapitalize="none" autoCorrect={false} placeholder="livecontainer://livecontainer-launch?..." placeholderTextColor="#766A83" style={styles.launchInput} />
+              <TouchableOpacity style={styles.secondaryButton} onPress={saveLaunchUrl}>
+                <Text style={styles.secondaryButtonText}>SAVE LAUNCH URL</Text>
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity style={styles.primaryButton} onPress={openFortnite}>
+              <Text style={styles.primaryButtonText}>PLAY FORTNITE</Text>
             </TouchableOpacity>
-            <Text style={styles.smallNote}>Importing stores the IPA in EON. iOS does not allow EON to install another app directly. Use Signulous to sign and install Fortnite, then tap Open Fortnite.</Text>
+            <Text style={styles.smallNote}>PLAY hands the saved game Launch URL to Omen/LiveContainer. The container must already have imported the IPA and be able to run it. EON Discord sign-in is separate from Fortnite authentication; Discord-based game accounts require a compatible game client and Sirius integration.</Text>
           </View>
         </View>
         <View style={styles.profileCard}>
@@ -240,6 +276,7 @@ const styles = StyleSheet.create({
   gameTitle:{color:"#FFFFFF",fontSize:34,fontWeight:"900",letterSpacing:-1},gameCaption:{color:"#C4B2D8",fontSize:9,fontWeight:"800",letterSpacing:2,marginTop:3},
   gameInfo:{padding:17},gameName:{color:"#F4F7FC",fontSize:17,fontWeight:"900"},gameDescription:{color:"#A49AAF",fontSize:12,lineHeight:18,marginTop:6,marginBottom:13},
   importStatus:{backgroundColor:"#211A2D",borderWidth:1,borderColor:"#49365D",borderRadius:11,padding:12,marginBottom:12},importStatusTitle:{color:"#C9A8F5",fontSize:9,fontWeight:"900",letterSpacing:1.2},importStatusText:{color:"#D8D0E2",fontSize:11,lineHeight:16,marginTop:5},
+  containerPanel:{backgroundColor:"#211A2D",borderWidth:1,borderColor:"#49365D",borderRadius:12,padding:12,marginTop:12,marginBottom:12},launchInput:{backgroundColor:"#120D1B",borderWidth:1,borderColor:"#55416A",borderRadius:10,color:"#F4F7FC",padding:12,fontSize:11,marginTop:10},
   secondaryButton:{borderWidth:1,borderColor:"#9B75C5",borderRadius:13,paddingVertical:14,alignItems:"center",marginTop:10},secondaryButtonText:{color:"#D8BFFF",fontSize:11,fontWeight:"900",letterSpacing:1},smallNote:{color:"#81768D",fontSize:10,lineHeight:15,marginTop:12},
   unavailable:{alignSelf:"flex-start",backgroundColor:"#34291E",borderRadius:6,paddingHorizontal:9,paddingVertical:6},unavailableText:{color:"#F4C979",fontSize:9,fontWeight:"900",letterSpacing:.8},
   profileCard:{flexDirection:"row",alignItems:"center",gap:12,backgroundColor:"#171222",borderColor:"#3A2B4C",borderWidth:1,borderRadius:16,padding:13,marginTop:4},
