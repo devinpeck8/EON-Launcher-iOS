@@ -11,7 +11,12 @@
       "bundleIdentifier": "com.eonlauncher.ios",
       "infoPlist": {
         "LSApplicationQueriesSchemes": [
-          "com.epicgames.fortnite"
+          "com.epicgames.fortnite",
+          "livecontainer",
+          "livecontainer1",
+          "livecontainer2",
+          "livecontainer3",
+          "omen"
         ]
       }
     },
